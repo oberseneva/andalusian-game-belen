@@ -1,0 +1,1585 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Андалузский вертеп — 3D Конструктор</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: #171426;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+            touch-action: none;
+        }
+        .glass-panel {
+            background: rgba(24, 19, 34, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 224, 178, 0.2);
+        }
+        .tray-scroll::-webkit-scrollbar {
+            height: 4px;
+        }
+        .tray-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 209, 102, 0.4);
+            border-radius: 999px;
+        }
+        @keyframes pulseGold {
+            0%, 100% {
+                box-shadow: 0 0 18px rgba(251, 191, 36, 0.5), 0 4px 14px rgba(0, 0, 0, 0.35);
+            }
+            50% {
+                box-shadow: 0 0 32px rgba(251, 191, 36, 0.9), 0 4px 20px rgba(245, 158, 11, 0.5);
+            }
+        }
+        .btn-ignite {
+            animation: pulseGold 2.2s ease-in-out infinite;
+        }
+        .item-card {
+            transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, border-color 0.2s;
+        }
+        .item-card:hover {
+            transform: translateY(-2px);
+        }
+        .item-card:active {
+            transform: scale(0.94);
+        }
+        .item-card.active {
+            background: rgba(245, 158, 11, 0.32);
+            border-color: rgba(251, 191, 36, 0.85);
+            box-shadow: 0 0 14px rgba(251, 191, 36, 0.28);
+        }
+        .item-card:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        #rot-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 224, 178, 0.25);
+            outline: none;
+        }
+        #rot-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #ffd166;
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(255, 209, 102, 0.7);
+        }
+        #rot-slider::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            border: none;
+            background: #ffd166;
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(255, 209, 102, 0.7);
+        }
+        #error-overlay {
+            display: none;
+        }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body class="text-amber-50">
+
+    <!-- 3D WebGL Canvas -->
+    <div id="canvas-container"></div>
+
+    <!-- Top Header -->
+    <header class="fixed top-0 left-0 right-0 z-10 pointer-events-none p-3 sm:p-4 flex flex-wrap items-start justify-between gap-2">
+        <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 shadow-xl">
+            <div class="flex items-center gap-2">
+                <span id="status-dot" class="w-2 h-2 rounded-full bg-amber-300/80 transition-all duration-500"></span>
+                <h1 class="text-xs sm:text-sm font-bold tracking-wide">Андалузский вертеп</h1>
+            </div>
+            <p id="status-text" class="text-[11px] text-amber-100/75 mt-0.5">Тяните за фигурку — двигать, за жёлтый шар — крутить</p>
+        </div>
+
+        <div class="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+            <button id="btn-ignite" class="btn-ignite rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400 text-stone-950 font-bold text-xs sm:text-sm px-3.5 py-2 flex items-center gap-1.5 cursor-pointer transition-transform hover:scale-105 active:scale-95">
+                <span id="ignite-icon">✨</span>
+                <span id="ignite-label">Зажечь вертеп</span>
+            </button>
+            <button id="btn-spin" title="Пауза / вращать" class="hidden glass-panel rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-1.5 shadow-lg hover:bg-amber-500/20 transition cursor-pointer">
+                <span id="spin-icon">⏸</span>
+            </button>
+            <button id="btn-info" title="О традиции белена" class="glass-panel rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-1 shadow-lg hover:bg-amber-500/20 transition cursor-pointer">
+                <span>?</span>
+            </button>
+            <button id="btn-clear" title="Очистить сцену" class="glass-panel rounded-xl px-3 py-2 text-xs font-medium flex items-center gap-1.5 shadow-lg hover:bg-rose-500/25 border-rose-400/30 transition cursor-pointer">
+                <span>🗑️</span>
+                <span class="hidden sm:inline">Очистить</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Active placement / move banner (positioned cleanly above bottom tray) -->
+    <div id="mode-banner" class="fixed left-1/2 -translate-x-1/2 bottom-[148px] sm:bottom-[152px] z-20 hidden pointer-events-auto max-w-[94vw]">
+        <div class="glass-panel rounded-full px-3 py-1.5 shadow-xl flex items-center gap-2 text-xs font-medium border-amber-300/40 whitespace-nowrap">
+            <span id="mode-text" class="text-amber-200 truncate max-w-[180px] sm:max-w-[280px]">Кликните по острову</span>
+            <button id="btn-ghost-rot-left" class="w-7 h-7 rounded-full bg-white/15 hover:bg-amber-500/30 active:scale-95 flex items-center justify-center cursor-pointer transition" title="Повернуть влево">↺</button>
+            <button id="btn-ghost-rot-right" class="w-7 h-7 rounded-full bg-white/15 hover:bg-amber-500/30 active:scale-95 flex items-center justify-center cursor-pointer transition" title="Повернуть вправо">↻</button>
+            <button id="btn-cancel-mode" class="rounded-full bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] cursor-pointer transition">Отмена</button>
+        </div>
+    </div>
+
+    <!-- Selected item bar (delete or deselect a single element) -->
+    <div id="selection-bar" class="fixed left-1/2 -translate-x-1/2 bottom-[148px] sm:bottom-[152px] z-20 hidden pointer-events-auto max-w-[94vw]">
+        <div class="glass-panel rounded-full px-3.5 py-1.5 shadow-xl flex items-center gap-2.5 text-xs font-medium border-amber-300/40 whitespace-nowrap">
+            <span id="selection-name" class="text-amber-200">Элемент</span>
+            <button id="btn-delete-selected" class="rounded-full bg-rose-500/80 hover:bg-rose-500 text-white px-3 py-1 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition active:scale-95">
+                <span>🗑️</span>
+                <span>Удалить</span>
+            </button>
+            <button id="btn-deselect" class="rounded-full bg-white/15 hover:bg-white/25 px-2.5 py-1 text-[11px] cursor-pointer transition">Готово</button>
+        </div>
+    </div>
+
+
+    <!-- Intro Info Modal: Andalusian Belen tradition -->
+    <div id="intro-modal" class="fixed inset-0 z-40 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4">
+        <div class="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border-amber-300/35 text-amber-50">
+            <div class="flex items-center gap-2 text-amber-300 text-xs font-semibold uppercase tracking-wider mb-1.5">
+                <span>🕯️</span>
+                <span>Традиция Андалусии</span>
+            </div>
+            <h2 class="text-lg sm:text-xl font-bold mb-3">Рождественский вертеп (Belén)</h2>
+            <p class="text-xs sm:text-sm text-amber-100/85 leading-relaxed mb-5">
+                В Андалусии рождественский вертеп — живая семейная традиция, которую собирают каждый декабрь. Вместо привычного северного снега здесь узнаваемые южные детали: белёные стены, черепица, пальмы, колодцы с плиткой азулехос, кувшины и кактусы.
+            </p>
+            <button id="btn-start-belen" class="w-full rounded-xl bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400 text-stone-950 font-bold text-sm py-2.5 cursor-pointer transition-transform hover:scale-[1.02] active:scale-95 shadow-lg">
+                Начать собирать
+            </button>
+        </div>
+    </div>
+
+    <!-- Toast notification -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="glass-panel rounded-full px-4 py-1.5 text-xs font-medium shadow-xl">
+            <span id="toast-text">Готово</span>
+        </div>
+    </div>
+
+    <!-- Bottom Category Tabs & Item Cards -->
+    <footer class="fixed bottom-0 left-0 right-0 z-10 p-2 sm:p-3 pointer-events-none flex justify-center">
+        <div class="glass-panel pointer-events-auto w-full max-w-5xl rounded-2xl p-2.5 shadow-2xl">
+            <!-- Category tabs -->
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <div id="category-tabs" class="flex items-center gap-1.5 overflow-x-auto tray-scroll pb-0.5"></div>
+                <span id="count-badge" class="hidden sm:inline text-[11px] text-amber-200/75 whitespace-nowrap pr-1">Деталей: 0</span>
+            </div>
+            <!-- Placeable items row -->
+            <div id="items-tray" class="flex items-center gap-2 overflow-x-auto tray-scroll pb-1"></div>
+        </div>
+    </footer>
+
+    <!-- Graceful WebGL / CDN error fallback -->
+    <div id="error-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-[#171426] p-6 text-center text-amber-50">
+        <div class="max-w-md rounded-2xl bg-white/10 border border-amber-200/20 p-6 backdrop-blur-md">
+            <h2 class="text-lg font-semibold mb-2">Не удалось загрузить 3D-сцену</h2>
+            <p id="error-message" class="text-sm text-amber-100/80">Проверьте подключение к интернету (нужен доступ к CDN Three.js) и поддержку WebGL в браузере, затем обновите страницу.</p>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ==================================================================
+        // 1. CATALOG: 4 Categories, 24 Individual Sculpted Items
+        // ==================================================================
+        const CATEGORIES = [
+            { id: 'build', label: 'Постройка', icon: '🏠' },
+            { id: 'people', label: 'Люди', icon: '🧑‍🎄' },
+            { id: 'animals', label: 'Животные', icon: '🐑' },
+            { id: 'decor', label: 'Декор и свет', icon: '✨' }
+        ];
+
+        const ITEMS = [
+            // Постройка (5)
+            { id: 'stable', cat: 'build', name: 'Белёный хлев', short: 'Хлев', emoji: '🏛️', unique: true },
+            { id: 'roof', cat: 'build', name: 'Черепичная крыша', short: 'Крыша', emoji: '🧱', unique: true },
+            { id: 'straw', cat: 'build', name: 'Охапка соломы', short: 'Солома', emoji: '🌾', unique: false },
+            { id: 'manger', cat: 'build', name: 'Деревянные ясли', short: 'Ясли', emoji: '🪵', unique: true },
+            { id: 'fence', cat: 'build', name: 'Каменный заборчик', short: 'Заборчик', emoji: '🪨', unique: false },
+            // Люди (7)
+            { id: 'mary', cat: 'people', name: 'Мария', short: 'Мария', emoji: '🧕', unique: true },
+            { id: 'joseph', cat: 'people', name: 'Иосиф', short: 'Иосиф', emoji: '🧔', unique: true },
+            { id: 'baby', cat: 'people', name: 'Младенец Иисус', short: 'Младенец', emoji: '👶', unique: true },
+            { id: 'shepherd', cat: 'people', name: 'Пастух с посохом', short: 'Пастух', emoji: '🦯', unique: true },
+            { id: 'melchior', cat: 'people', name: 'Мельхиор (синий)', short: 'Мельхиор', emoji: '👑', unique: true },
+            { id: 'gaspar', cat: 'people', name: 'Гаспар (бордовый)', short: 'Гаспар', emoji: '👑', unique: true },
+            { id: 'balthazar', cat: 'people', name: 'Бальтасар (изумруд)', short: 'Бальтасар', emoji: '👑', unique: true },
+            // Животные (4)
+            { id: 'ox', cat: 'animals', name: 'Бык (вол)', short: 'Бык', emoji: '🐂', unique: true },
+            { id: 'donkey', cat: 'animals', name: 'Ослик', short: 'Ослик', emoji: '🫏', unique: true },
+            { id: 'sheep', cat: 'animals', name: 'Овечка', short: 'Овечка', emoji: '🐑', unique: false },
+            { id: 'camel', cat: 'animals', name: 'Верблюд', short: 'Верблюд', emoji: '🐪', unique: true },
+            // Декор и свет (8)
+            { id: 'campfire', cat: 'decor', name: 'Костёр', short: 'Костёр', emoji: '🔥', unique: false },
+            { id: 'lantern', cat: 'decor', name: 'Глиняный фонарик', short: 'Фонарик', emoji: '🏮', unique: false },
+            { id: 'garland', cat: 'decor', name: 'Гирлянда', short: 'Гирлянда', emoji: '💡', unique: true },
+            { id: 'star', cat: 'decor', name: 'Вифлеемская звезда', short: 'Звезда', emoji: '⭐', unique: true },
+            { id: 'jug', cat: 'decor', name: 'Глиняный кувшин', short: 'Кувшин', emoji: '🏺', unique: false },
+            { id: 'oranges', cat: 'decor', name: 'Корзина с апельсинами', short: 'Апельсины', emoji: '🍊', unique: false },
+            { id: 'geranium', cat: 'decor', name: 'Горшок с геранью', short: 'Герань', emoji: '🌺', unique: false },
+            { id: 'cactus', cat: 'decor', name: 'Кактус опунция', short: 'Кактус', emoji: '🌵', unique: false }
+        ];
+
+        // ==================================================================
+        // 2. PROCEDURAL TEXTURES (Azulejo, Twilight Sky, Soft Glow)
+        // ==================================================================
+        function createAzulejoTexture(rx = 5, ry = 1) {
+            const size = 128;
+            const c = document.createElement('canvas');
+            c.width = size; c.height = size;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#f4efe3';
+            ctx.fillRect(0, 0, size, size);
+            ctx.strokeStyle = '#d3c6af';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(2, 2, size - 4, size - 4);
+            ctx.fillStyle = '#1e5086';
+            ctx.beginPath();
+            ctx.moveTo(size / 2, 12); ctx.lineTo(size - 12, size / 2);
+            ctx.lineTo(size / 2, size - 12); ctx.lineTo(12, size / 2);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#f4efe3';
+            ctx.beginPath(); ctx.arc(size / 2, size / 2, 28, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#d99a38';
+            ctx.beginPath(); ctx.arc(size / 2, size / 2, 12, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#2d6ea8';
+            [[0,0],[size,0],[0,size],[size,size]].forEach(([x,y]) => {
+                ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.fill();
+            });
+            const t = new THREE.CanvasTexture(c);
+            t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(rx, ry);
+            t.colorSpace = THREE.SRGBColorSpace;
+            return t;
+        }
+
+        function createTwilightSkyTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            const g = ctx.createLinearGradient(0, 0, 0, 512);
+            g.addColorStop(0.0, '#10142c');
+            g.addColorStop(0.36, '#26234a');
+            g.addColorStop(0.58, '#78485c');
+            g.addColorStop(0.76, '#d47f56');
+            g.addColorStop(0.92, '#f0b675');
+            g.addColorStop(1.0, '#c97852');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 512, 512);
+            const t = new THREE.CanvasTexture(c);
+            t.colorSpace = THREE.SRGBColorSpace;
+            return t;
+        }
+
+        function createSparkleTexture() {
+            const s = 64;
+            const c = document.createElement('canvas');
+            c.width = s; c.height = s;
+            const ctx = c.getContext('2d');
+            const g = ctx.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+            g.addColorStop(0, 'rgba(255,250,210,1)');
+            g.addColorStop(0.35, 'rgba(255,200,80,0.8)');
+            g.addColorStop(1, 'rgba(255,160,40,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, s, s);
+            return new THREE.CanvasTexture(c);
+        }
+
+        // ==================================================================
+        // 3. SHARED MATTE MATERIALS (Clay, Terracotta, Wood)
+        // ==================================================================
+        const MAT = {
+            whitewash: new THREE.MeshStandardMaterial({ color: 0xf2eadb, roughness: 0.94 }),
+            whitewashWarm: new THREE.MeshStandardMaterial({ color: 0xe6d9c3, roughness: 0.95 }),
+            terracotta: new THREE.MeshStandardMaterial({ color: 0xc25f3f, roughness: 0.88 }),
+            terracottaDark: new THREE.MeshStandardMaterial({ color: 0x99442a, roughness: 0.9 }),
+            clay: new THREE.MeshStandardMaterial({ color: 0xb86644, roughness: 0.84 }),
+            wood: new THREE.MeshStandardMaterial({ color: 0x70482c, roughness: 0.9 }),
+            woodDark: new THREE.MeshStandardMaterial({ color: 0x472d1b, roughness: 0.92 }),
+            sand: new THREE.MeshStandardMaterial({ color: 0xdab483, roughness: 0.97 }),
+            stone: new THREE.MeshStandardMaterial({ color: 0xa2988a, roughness: 0.93 }),
+            stoneLight: new THREE.MeshStandardMaterial({ color: 0xc4bbb0, roughness: 0.92 }),
+            azulejoStrip: new THREE.MeshStandardMaterial({ map: createAzulejoTexture(6, 1), roughness: 0.44 }),
+            azulejoWell: new THREE.MeshStandardMaterial({ map: createAzulejoTexture(5, 1), roughness: 0.42 }),
+            palmTrunk: new THREE.MeshStandardMaterial({ color: 0x7c5a3c, roughness: 0.95 }),
+            palmLeaf: new THREE.MeshStandardMaterial({ color: 0x567f3c, roughness: 0.82, side: THREE.DoubleSide }),
+            oliveLeaf: new THREE.MeshStandardMaterial({ color: 0x768c60, roughness: 0.9 }),
+            cactus: new THREE.MeshStandardMaterial({ color: 0x4c7841, roughness: 0.86 }),
+            cactusFruit: new THREE.MeshStandardMaterial({ color: 0xc9424b, roughness: 0.7 }),
+            geranium: new THREE.MeshStandardMaterial({ color: 0xd1323b, roughness: 0.78 }),
+            leafDark: new THREE.MeshStandardMaterial({ color: 0x3f6934, roughness: 0.86 }),
+            skin: new THREE.MeshStandardMaterial({ color: 0xebc09a, roughness: 0.8 }),
+            skinDeep: new THREE.MeshStandardMaterial({ color: 0x7b5238, roughness: 0.82 }),
+            maryBlue: new THREE.MeshStandardMaterial({ color: 0x325e8c, roughness: 0.86 }),
+            cream: new THREE.MeshStandardMaterial({ color: 0xede5d4, roughness: 0.9 }),
+            josephCloak: new THREE.MeshStandardMaterial({ color: 0x8f4e32, roughness: 0.88 }),
+            shepherdPoncho: new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.92 }),
+            kingBlue: new THREE.MeshStandardMaterial({ color: 0x203b6b, roughness: 0.8 }),
+            kingBurgundy: new THREE.MeshStandardMaterial({ color: 0x7a2436, roughness: 0.8 }),
+            kingEmerald: new THREE.MeshStandardMaterial({ color: 0x1f5c43, roughness: 0.8 }),
+            gold: new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.35, metalness: 0.6, emissive: 0xffa600, emissiveIntensity: 0.2 }),
+            silver: new THREE.MeshStandardMaterial({ color: 0xd7dbe0, roughness: 0.3, metalness: 0.7 }),
+            straw: new THREE.MeshStandardMaterial({ color: 0xe3ba52, roughness: 0.96 }),
+            wool: new THREE.MeshStandardMaterial({ color: 0xf4efe4, roughness: 0.98 }),
+            oxBrown: new THREE.MeshStandardMaterial({ color: 0x6e442e, roughness: 0.92 }),
+            donkeyGrey: new THREE.MeshStandardMaterial({ color: 0x7d7670, roughness: 0.92 }),
+            camelTan: new THREE.MeshStandardMaterial({ color: 0xc29561, roughness: 0.92 }),
+            orange: new THREE.MeshStandardMaterial({ color: 0xf58216, roughness: 0.65 }),
+            rope: new THREE.MeshStandardMaterial({ color: 0xb69362, roughness: 0.95 })
+        };
+
+        // ==================================================================
+        // 4. GLOBAL STATE
+        // ==================================================================
+        let scene, camera, renderer, controls, turntable, groundMesh;
+        let starField, fireflySystem, fireflyVelocities = [];
+        let selectionGizmo, selectionRing, rotHandleMesh, rotHandleLine;
+        let ghostGroup = null;
+        let ghostItemType = null;
+        let ghostRotationY = 0;
+        let movingRecord = null;
+        let selectedRecord = null;
+        let currentCategory = 'build';
+        let isIgnited = false;
+        let isAutoRotating = false;
+        let igniteProgress = 0;
+        let nextId = 1;
+
+        // Direct hand-manipulation state (drag to move, drag handle or object to rotate 360°)
+        let dragMode = null; // null | 'rotate' | 'move'
+        let dragRecord = null;
+        let dragOffset = new THREE.Vector3();
+        let dragStartAngle = 0;
+        let dragObjStartRotY = 0;
+        let dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        let planeHit = new THREE.Vector3();
+        let toolMode = 'rotate'; // 'move' | 'rotate'
+
+        const placedRecords = []; // { id, type, name, group, meta, bounceT }
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+        let downPos = { x: 0, y: 0 };
+        const clock = new THREE.Clock();
+        const sparkleTex = createSparkleTexture();
+
+        function enableShadows(obj) {
+            obj.traverse(c => {
+                if (c.isMesh) {
+                    c.castShadow = true;
+                    c.receiveShadow = true;
+                }
+            });
+            return obj;
+        }
+
+        function getGroundHeight(x, z) {
+            const dist = Math.hypot(x, z);
+            const back = Math.max(0, -z - 0.5) * 0.06;
+            const ripple = Math.sin(x * 0.7) * Math.cos(z * 0.7) * 0.03;
+            const taper = Math.max(0, 1 - Math.pow(dist / 5.0, 3));
+            return (back + ripple) * taper;
+        }
+
+        function easeOutBack(x) {
+            const c1 = 1.70158;
+            return 1 + (c1 + 1) * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+        }
+
+        function normalizeAngleDeg(rad) {
+            let deg = Math.round((rad * 180) / Math.PI) % 360;
+            if (deg > 180) deg -= 360;
+            if (deg < -180) deg += 360;
+            return deg;
+        }
+
+        function syncRotationUI() {
+            if (!selectedRecord) return;
+            const deg = normalizeAngleDeg(selectedRecord.group.rotation.y);
+            const slider = document.getElementById('rot-slider');
+            const label = document.getElementById('rot-angle-label');
+            if (slider) slider.value = deg;
+            if (label) label.textContent = `${deg}°`;
+        }
+
+        // ==================================================================
+        // 5. SCENE INITIALIZATION
+        // ==================================================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.08;
+            container.appendChild(renderer.domElement);
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x33273d, 0.016);
+
+            camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 120);
+            camera.position.set(4.8, 5.2, 10.2);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.target.set(0, 0.6, 0);
+            controls.minDistance = 4.0;
+            controls.maxDistance = 30.0;
+            controls.maxPolarAngle = Math.PI / 2 - 0.06;
+            controls.minPolarAngle = 0.2;
+            controls.enablePan = false;
+
+            turntable = new THREE.Group();
+            scene.add(turntable);
+
+            buildSky();
+            buildLighting();
+            buildIsland();
+            buildStaticEnvironment();
+            buildSelectionGizmo();
+            buildFireflies();
+
+            renderCategories();
+            renderItemsTray();
+            bindEvents();
+            animate();
+        }
+
+        function buildSky() {
+            const sky = new THREE.Mesh(
+                new THREE.SphereGeometry(58, 32, 24),
+                new THREE.MeshBasicMaterial({ map: createTwilightSkyTexture(), side: THREE.BackSide, depthWrite: false })
+            );
+            scene.add(sky);
+
+            const count = 280;
+            const pos = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const r = 34 + Math.random() * 14;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI * 0.42;
+                pos[i*3] = r * Math.sin(phi) * Math.cos(theta);
+                pos[i*3+1] = r * Math.cos(phi) + 2;
+                pos[i*3+2] = r * Math.sin(phi) * Math.sin(theta);
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            starField = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff5d6, size: 0.22, transparent: true, opacity: 0.9 }));
+            scene.add(starField);
+        }
+
+        function buildLighting() {
+            scene.add(new THREE.HemisphereLight(0xc2a2be, 0x9b5a3c, 0.78));
+            const sun = new THREE.DirectionalLight(0xffd2a1, 1.32);
+            sun.position.set(8, 10, 6);
+            sun.castShadow = true;
+            sun.shadow.mapSize.set(2048, 2048);
+            const d = 6.8;
+            sun.shadow.camera.left = -d; sun.shadow.camera.right = d;
+            sun.shadow.camera.top = d; sun.shadow.camera.bottom = -d;
+            sun.shadow.bias = -0.0005;
+            scene.add(sun);
+
+            const rim = new THREE.DirectionalLight(0x7c92d0, 0.48);
+            rim.position.set(-7, 5, -6);
+            scene.add(rim);
+        }
+
+        function buildIsland() {
+            const woodRim = new THREE.Mesh(new THREE.CylinderGeometry(5.25, 5.45, 0.36, 48), MAT.woodDark);
+            woodRim.position.y = -0.62;
+            woodRim.receiveShadow = true; woodRim.castShadow = true;
+            turntable.add(woodRim);
+
+            const terraBand = new THREE.Mesh(new THREE.CylinderGeometry(5.12, 5.28, 0.48, 48), MAT.terracottaDark);
+            terraBand.position.y = -0.22;
+            terraBand.receiveShadow = true; terraBand.castShadow = true;
+            turntable.add(terraBand);
+
+            const terrainGeo = new THREE.CylinderGeometry(5.12, 5.12, 0.2, 48, 8);
+            const pos = terrainGeo.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+                if (vy > 0) pos.setY(i, vy + getGroundHeight(vx, vz));
+            }
+            terrainGeo.computeVertexNormals();
+            groundMesh = new THREE.Mesh(terrainGeo, MAT.sand);
+            groundMesh.position.y = -0.02;
+            groundMesh.receiveShadow = true;
+            turntable.add(groundMesh);
+
+            for (let i = 0; i < 20; i++) {
+                const a = (i / 20) * Math.PI * 2 + Math.sin(i * 2) * 0.12;
+                const r = 4.35 + (i % 3) * 0.2;
+                const px = Math.cos(a) * r, pz = Math.sin(a) * r;
+                const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.1 + (i % 3) * 0.025, 0), MAT.stone);
+                s.position.set(px, getGroundHeight(px, pz) + 0.09, pz);
+                s.scale.set(1.2, 0.65, 0.9);
+                s.castShadow = true; s.receiveShadow = true;
+                turntable.add(s);
+            }
+        }
+
+        function buildStaticEnvironment() {
+            const palm = new THREE.Group();
+            let cx = 0, cy = 0;
+            for (let i = 0; i < 9; i++) {
+                const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.16 - i * 0.011, 0.19 - i * 0.011, 0.36, 9), MAT.palmTrunk);
+                const tilt = -0.06 - i * 0.024;
+                cx += Math.sin(-tilt) * 0.16; cy += 0.3;
+                seg.position.set(cx, cy - 0.12, 0);
+                seg.rotation.z = tilt;
+                palm.add(seg);
+            }
+            const fShape = new THREE.Shape();
+            fShape.moveTo(0, 0); fShape.quadraticCurveTo(0.25, 0.7, 0.02, 1.45); fShape.quadraticCurveTo(-0.25, 0.7, 0, 0);
+            const fGeo = new THREE.ExtrudeGeometry(fShape, { depth: 0.02, bevelEnabled: false, curveSegments: 8 });
+            fGeo.rotateX(-Math.PI / 2);
+            const fPos = fGeo.attributes.position;
+            for (let i = 0; i < fPos.count; i++) fPos.setY(i, fPos.getY(i) - Math.pow(fPos.getZ(i), 2) * 0.34);
+            fGeo.computeVertexNormals();
+            for (let i = 0; i < 7; i++) {
+                const frond = new THREE.Mesh(fGeo, MAT.palmLeaf);
+                frond.position.set(cx + 0.04, cy + 0.04, 0);
+                frond.rotation.y = (i / 7) * Math.PI * 2 + 0.2;
+                frond.rotation.x = 0.18 + (i % 2) * 0.16;
+                palm.add(frond);
+            }
+            enableShadows(palm);
+            palm.position.set(-3.45, getGroundHeight(-3.45, -1.9) + 0.06, -1.9);
+            palm.rotation.y = 0.55;
+            turntable.add(palm);
+
+            const well = new THREE.Group();
+            const wBase = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.6, 0.14, 18), MAT.stone);
+            wBase.position.y = 0.07; well.add(wBase);
+            const wWall = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.47, 0.46, 20), MAT.azulejoWell);
+            wWall.position.y = 0.36; well.add(wWall);
+            const wRim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.055, 8, 24), MAT.whitewash);
+            wRim.rotation.x = Math.PI / 2; wRim.position.y = 0.59; well.add(wRim);
+            const water = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.04, 18), new THREE.MeshStandardMaterial({ color: 0x2c78a8, roughness: 0.2, metalness: 0.25 }));
+            water.position.y = 0.52; well.add(water);
+            for (const px of [-0.41, 0.41]) {
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.042, 0.92, 8), MAT.wood);
+                post.position.set(px, 1.0, 0); well.add(post);
+            }
+            const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.94, 8), MAT.woodDark);
+            bar.rotation.z = Math.PI / 2; bar.position.y = 1.38; well.add(bar);
+            const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.44, 6), MAT.rope);
+            rope.position.y = 1.15; well.add(rope);
+            const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.085, 0.16, 10), MAT.wood);
+            bucket.position.y = 0.86; well.add(bucket);
+            enableShadows(well);
+            well.position.set(3.25, getGroundHeight(3.25, -1.1) + 0.06, -1.1);
+            well.rotation.y = -0.65;
+            turntable.add(well);
+
+            const bush = new THREE.Group();
+            [[0, 0.22, 0, 0.34], [-0.26, 0.17, 0.14, 0.24], [0.27, 0.18, -0.1, 0.25]].forEach(([x, y, z, r]) => {
+                const b = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), MAT.oliveLeaf);
+                b.position.set(x, y, z); b.scale.y = 0.78; bush.add(b);
+            });
+            enableShadows(bush);
+            bush.position.set(2.35, getGroundHeight(2.35, -3.15) + 0.06, -3.15);
+            turntable.add(bush);
+        }
+
+        // Golden selection ring + large draggable 3D rotation handle ("ручка поворота")
+        function buildSelectionGizmo() {
+            selectionGizmo = new THREE.Group();
+
+            selectionRing = new THREE.Mesh(
+                new THREE.RingGeometry(0.75, 0.92, 48),
+                new THREE.MeshBasicMaterial({ color: 0xffd166, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthTest: false })
+            );
+            selectionRing.rotation.x = -Math.PI / 2;
+            selectionRing.renderOrder = 998;
+            selectionGizmo.add(selectionRing);
+
+            // Connecting bar from ring edge to rotation knob
+            const lineGeo = new THREE.PlaneGeometry(0.12, 0.72);
+            rotHandleLine = new THREE.Mesh(
+                lineGeo,
+                new THREE.MeshBasicMaterial({ color: 0xffd166, side: THREE.DoubleSide, transparent: true, opacity: 0.9, depthTest: false })
+            );
+            rotHandleLine.rotation.x = -Math.PI / 2;
+            rotHandleLine.position.set(0, 0.02, 1.18);
+            rotHandleLine.renderOrder = 998;
+            selectionGizmo.add(rotHandleLine);
+
+            // Big draggable golden sphere knob to rotate freely with mouse/finger
+            rotHandleMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.32, 20, 20),
+                new THREE.MeshBasicMaterial({ color: 0xffb703, depthTest: false })
+            );
+            rotHandleMesh.position.set(0, 0.22, 1.62);
+            rotHandleMesh.userData.isRotHandle = true;
+            rotHandleMesh.renderOrder = 999;
+            selectionGizmo.add(rotHandleMesh);
+
+            // White outer halo ring around the knob so it's unmistakable
+            const knobHalo = new THREE.Mesh(
+                new THREE.TorusGeometry(0.38, 0.055, 10, 28),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthTest: false })
+            );
+            knobHalo.rotation.x = Math.PI / 2;
+            knobHalo.renderOrder = 999;
+            rotHandleMesh.add(knobHalo);
+
+            selectionGizmo.visible = false;
+            turntable.add(selectionGizmo);
+        }
+
+        function buildFireflies() {
+            const count = 90;
+            const pos = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                const r = Math.random() * 4.5, a = Math.random() * Math.PI * 2;
+                pos[i*3] = Math.cos(a) * r;
+                pos[i*3+1] = 0.25 + Math.random() * 3.9;
+                pos[i*3+2] = Math.sin(a) * r;
+                fireflyVelocities.push({ speedY: 0.18 + Math.random() * 0.28, phase: Math.random() * Math.PI * 2, drift: 0.15 + Math.random() * 0.2 });
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            fireflySystem = new THREE.Points(g, new THREE.PointsMaterial({
+                map: sparkleTex, size: 0.25, color: 0xffe082, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending
+            }));
+            scene.add(fireflySystem);
+        }
+
+        // ==================================================================
+        // 6. SCULPTED 3D MODELS FACTORY (All 24 Individual Items)
+        // ==================================================================
+        function createAmphora(scale = 1) {
+            const pts = [
+                new THREE.Vector2(0, 0), new THREE.Vector2(0.09, 0), new THREE.Vector2(0.16, 0.14),
+                new THREE.Vector2(0.17, 0.28), new THREE.Vector2(0.11, 0.4), new THREE.Vector2(0.055, 0.48),
+                new THREE.Vector2(0.075, 0.55), new THREE.Vector2(0.05, 0.55), new THREE.Vector2(0.04, 0.48)
+            ];
+            const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), MAT.clay);
+            m.scale.setScalar(scale);
+            return m;
+        }
+
+        function createKingModel(cloakMat, skinMat, hasTurban, gift) {
+            const g = new THREE.Group();
+            const pts = [
+                new THREE.Vector2(0,0), new THREE.Vector2(0.26,0), new THREE.Vector2(0.22,0.24),
+                new THREE.Vector2(0.17,0.6), new THREE.Vector2(0.14,0.82), new THREE.Vector2(0.1,0.86), new THREE.Vector2(0,0.86)
+            ];
+            g.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 16), cloakMat));
+            const trim = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.7, 0.3), MAT.gold);
+            trim.position.set(0, 0.37, 0.02); g.add(trim);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), skinMat);
+            head.position.y = 0.98; g.add(head);
+            if (!hasTurban) {
+                const beard = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 12), skinMat === MAT.skin ? MAT.stoneLight : MAT.woodDark);
+                beard.position.set(0, 0.9, 0.075); beard.scale.set(1, 0.9, 0.7); g.add(beard);
+            } else {
+                const turban = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), MAT.cream);
+                turban.scale.set(1.05, 0.78, 1.05); turban.position.y = 1.06; g.add(turban);
+            }
+            const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.11, 8), MAT.gold);
+            crown.position.y = hasTurban ? 1.16 : 1.12; g.add(crown);
+            if (gift === 'chest') {
+                const box = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.14, 0.15), MAT.gold);
+                box.position.set(0, 0.55, 0.24); g.add(box);
+            } else if (gift === 'incense') {
+                const v = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 1), MAT.silver);
+                v.position.set(0, 0.57, 0.24); g.add(v);
+            } else {
+                const jar = createAmphora(0.5); jar.position.set(0, 0.43, 0.24); g.add(jar);
+            }
+            return g;
+        }
+
+        function createModel(type) {
+            const group = new THREE.Group();
+            const meta = { lights: [], glowMats: [], flames: [], halo: null, spinMesh: null };
+
+            switch (type) {
+                case 'stable': {
+                    const wallShape = new THREE.Shape();
+                    wallShape.moveTo(-1.8, 0); wallShape.lineTo(1.8, 0); wallShape.lineTo(1.8, 2.0); wallShape.lineTo(-1.8, 2.0); wallShape.closePath();
+                    const arch = new THREE.Path();
+                    arch.moveTo(-0.95, 0); arch.lineTo(-0.95, 1.02); arch.absarc(0, 1.02, 0.95, Math.PI, 0, true); arch.lineTo(0.95, 0); arch.closePath();
+                    wallShape.holes.push(arch);
+                    const fw = new THREE.Mesh(new THREE.ExtrudeGeometry(wallShape, { depth: 0.28, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.02, bevelThickness: 0.02 }), MAT.whitewash);
+                    fw.position.z = 0.65; group.add(fw);
+                    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 0.04), MAT.azulejoStrip);
+                    strip.position.set(0, 1.85, 0.95); group.add(strip);
+                    const trim = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.042, 8, 24, Math.PI), MAT.terracotta);
+                    trim.position.set(0, 1.02, 0.94); group.add(trim);
+                    const bw = new THREE.Mesh(new THREE.BoxGeometry(3.65, 2.25, 0.28), MAT.whitewashWarm);
+                    bw.position.set(0, 1.125, -0.92); group.add(bw);
+                    const lw = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.12, 1.8), MAT.whitewashWarm);
+                    lw.position.set(-1.67, 1.06, -0.04); group.add(lw);
+                    const rw = lw.clone(); rw.position.x = 1.67; group.add(rw);
+                    break;
+                }
+                case 'roof': {
+                    const wrap = new THREE.Group();
+                    wrap.position.y = 2.05;
+                    for (let i = -3; i <= 3; i++) {
+                        const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.4, 8), MAT.wood);
+                        beam.rotation.x = Math.PI / 2; beam.position.set(i * 0.5, 0.08, 0.05); wrap.add(beam);
+                    }
+                    const rg = new THREE.Group();
+                    rg.position.set(0, 0.22, 0); rg.rotation.x = 0.2;
+                    rg.add(new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.13, 2.55), MAT.terracottaDark));
+                    for (let i = 0; i < 14; i++) {
+                        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.64, 8, 1, false, 0, Math.PI), i % 2 === 0 ? MAT.terracotta : MAT.terracottaDark);
+                        t.rotation.x = Math.PI / 2; t.position.set(-1.85 + i * 0.285, 0.065, 0); rg.add(t);
+                    }
+                    wrap.add(rg); group.add(wrap);
+                    break;
+                }
+                case 'straw': {
+                    for (let i = 0; i < 18; i++) {
+                        const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.42 + Math.random() * 0.25, 5), MAT.straw);
+                        s.position.set((Math.random() - 0.5) * 0.55, 0.03 + Math.random() * 0.03, (Math.random() - 0.5) * 0.4);
+                        s.rotation.set(Math.PI / 2, (Math.random() - 0.5) * 0.3, Math.random() * Math.PI);
+                        group.add(s);
+                    }
+                    break;
+                }
+                case 'manger': {
+                    for (const x of [-0.24, 0.24]) {
+                        const lA = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), MAT.wood);
+                        lA.position.set(x, 0.18, 0.06); lA.rotation.x = 0.42; group.add(lA);
+                        const lB = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), MAT.wood);
+                        lB.position.set(x, 0.18, -0.06); lB.rotation.x = -0.42; group.add(lB);
+                    }
+                    const trough = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.36), MAT.woodDark);
+                    trough.position.y = 0.28; group.add(trough);
+                    const hay = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.08, 0.28), MAT.straw);
+                    hay.position.y = 0.36; group.add(hay);
+                    break;
+                }
+                case 'fence': {
+                    const wall = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.36, 0.22), MAT.whitewashWarm);
+                    wall.position.y = 0.18; group.add(wall);
+                    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.07, 0.28), MAT.terracotta);
+                    cap.position.y = 0.38; group.add(cap);
+                    for (const px of [-0.68, 0.68]) {
+                        const p = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.5, 0.26), MAT.whitewash);
+                        p.position.set(px, 0.25, 0); group.add(p);
+                    }
+                    break;
+                }
+                case 'mary': {
+                    const pts = [new THREE.Vector2(0,0), new THREE.Vector2(0.26,0), new THREE.Vector2(0.24,0.12), new THREE.Vector2(0.19,0.38), new THREE.Vector2(0.14,0.68), new THREE.Vector2(0.1,0.78), new THREE.Vector2(0,0.78)];
+                    group.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 16), MAT.cream));
+                    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.26, 0.66, 14, 1, true, 0.4, Math.PI * 1.6), MAT.maryBlue);
+                    m.position.y = 0.42; group.add(m);
+                    const h = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), MAT.skin);
+                    h.position.set(0, 0.89, 0.02); group.add(h);
+                    const v = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), MAT.maryBlue);
+                    v.position.set(0, 0.91, -0.02); v.rotation.x = -0.35; group.add(v);
+                    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 8, 22), MAT.gold);
+                    halo.position.set(0, 0.95, -0.09); group.add(halo);
+                    break;
+                }
+                case 'joseph': {
+                    const pts = [new THREE.Vector2(0,0), new THREE.Vector2(0.25,0), new THREE.Vector2(0.22,0.22), new THREE.Vector2(0.18,0.56), new THREE.Vector2(0.15,0.8), new THREE.Vector2(0.1,0.88), new THREE.Vector2(0,0.88)];
+                    group.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 16), MAT.cream));
+                    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.27, 0.7, 14, 1, true, 0.3, Math.PI * 1.6), MAT.josephCloak);
+                    c.position.y = 0.48; c.rotation.y = -0.3; group.add(c);
+                    const h = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), MAT.skin);
+                    h.position.y = 0.99; group.add(h);
+                    const b = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), MAT.woodDark);
+                    b.position.set(0, 0.92, 0.07); b.scale.set(1, 0.95, 0.7); group.add(b);
+                    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.024, 1.12, 6), MAT.wood);
+                    staff.position.set(0.26, 0.56, 0.1); staff.rotation.z = -0.06; group.add(staff);
+                    break;
+                }
+                case 'baby': {
+                    const sw = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.2, 8, 12), MAT.cream);
+                    sw.rotation.z = Math.PI / 2; sw.position.set(0.04, 0.12, 0); group.add(sw);
+                    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 12), MAT.skin);
+                    hd.position.set(-0.14, 0.14, 0); group.add(hd);
+                    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 8, 20), MAT.gold);
+                    halo.position.set(-0.14, 0.21, -0.02); halo.rotation.x = Math.PI / 2.4; group.add(halo);
+                    break;
+                }
+                case 'shepherd': {
+                    const pts = [new THREE.Vector2(0,0), new THREE.Vector2(0.2,0), new THREE.Vector2(0.17,0.36), new THREE.Vector2(0.13,0.56), new THREE.Vector2(0,0.56)];
+                    group.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 14), MAT.cream));
+                    const p = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.36, 12), MAT.shepherdPoncho);
+                    p.position.y = 0.44; group.add(p);
+                    const h = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 14), MAT.skin);
+                    h.position.y = 0.68; group.add(h);
+                    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.09, 12), MAT.woodDark);
+                    hat.position.y = 0.76; group.add(hat);
+                    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.92, 6), MAT.wood);
+                    staff.position.set(0.22, 0.46, 0.08); group.add(staff);
+                    const crook = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.016, 6, 14, Math.PI * 1.1), MAT.wood);
+                    crook.position.set(0.22, 0.92, 0.08); group.add(crook);
+                    break;
+                }
+                case 'melchior': group.add(createKingModel(MAT.kingBlue, MAT.skin, false, 'chest')); break;
+                case 'gaspar': group.add(createKingModel(MAT.kingBurgundy, MAT.skin, false, 'incense')); break;
+                case 'balthazar': group.add(createKingModel(MAT.kingEmerald, MAT.skinDeep, true, 'amphora')); break;
+                case 'ox': {
+                    const body = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.88), MAT.oxBrown);
+                    body.position.y = 0.42; group.add(body);
+                    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.36), MAT.oxBrown);
+                    head.position.set(0, 0.56, 0.52); head.rotation.x = 0.25; group.add(head);
+                    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.14), MAT.skin);
+                    snout.position.set(0, 0.48, 0.7); group.add(snout);
+                    for (const s of [-1, 1]) {
+                        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.24, 6), MAT.cream);
+                        horn.position.set(s * 0.18, 0.74, 0.5); horn.rotation.z = s * -0.55; group.add(horn);
+                    }
+                    [[-0.17, 0.28], [0.17, 0.28], [-0.17, -0.28], [0.17, -0.28]].forEach(([lx, lz]) => {
+                        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.28, 8), MAT.oxBrown);
+                        leg.position.set(lx, 0.14, lz); group.add(leg);
+                    });
+                    break;
+                }
+                case 'donkey': {
+                    const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.6), MAT.donkeyGrey);
+                    body.position.y = 0.35; group.add(body);
+                    const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.3), MAT.donkeyGrey);
+                    head.position.set(0, 0.54, 0.32); head.rotation.x = 0.28; group.add(head);
+                    for (const s of [-1, 1]) {
+                        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.26, 7), MAT.donkeyGrey);
+                        ear.position.set(s * 0.075, 0.72, 0.25); ear.rotation.z = s * -0.2; group.add(ear);
+                    }
+                    [[-0.11, 0.2], [0.11, 0.2], [-0.11, -0.2], [0.11, -0.2]].forEach(([lx, lz]) => {
+                        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.25, 8), MAT.donkeyGrey);
+                        leg.position.set(lx, 0.125, lz); group.add(leg);
+                    });
+                    break;
+                }
+                case 'sheep': {
+                    [[0,0.28,0,0.2], [-0.1,0.27,0.08,0.14], [0.11,0.28,-0.06,0.15], [0.02,0.33,-0.08,0.14], [-0.08,0.25,-0.1,0.13]].forEach(([x,y,z,r]) => {
+                        const p = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), MAT.wool);
+                        p.position.set(x,y,z); group.add(p);
+                    });
+                    const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), MAT.woodDark);
+                    head.scale.set(0.85, 0.9, 1.2); head.position.set(0, 0.31, 0.22); group.add(head);
+                    [[-0.08,0.1],[0.08,0.1],[-0.08,-0.1],[0.08,-0.1]].forEach(([lx,lz]) => {
+                        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.18, 6), MAT.woodDark);
+                        leg.position.set(lx, 0.09, lz); group.add(leg);
+                    });
+                    break;
+                }
+                case 'camel': {
+                    const body = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.88), MAT.camelTan);
+                    body.position.y = 0.62; group.add(body);
+                    const hump = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), MAT.camelTan);
+                    hump.scale.set(0.85, 1.15, 1.1); hump.position.set(0, 0.88, -0.02); group.add(hump);
+                    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.42), MAT.kingBurgundy);
+                    saddle.position.set(0, 0.84, -0.02); group.add(saddle);
+                    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.56, 8), MAT.camelTan);
+                    neck.position.set(0, 0.86, 0.48); neck.rotation.x = 0.48; group.add(neck);
+                    const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.32), MAT.camelTan);
+                    head.position.set(0, 1.12, 0.68); group.add(head);
+                    [[-0.15,0.3],[0.15,0.3],[-0.15,-0.3],[0.15,-0.3]].forEach(([lx,lz]) => {
+                        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.5, 8), MAT.camelTan);
+                        leg.position.set(lx, 0.25, lz); group.add(leg);
+                    });
+                    break;
+                }
+                case 'campfire': {
+                    for (let i = 0; i < 8; i++) {
+                        const a = (i / 8) * Math.PI * 2;
+                        const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.08, 0), MAT.stone);
+                        st.position.set(Math.cos(a) * 0.28, 0.04, Math.sin(a) * 0.28); st.scale.y = 0.65; group.add(st);
+                    }
+                    const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.46, 7), MAT.woodDark);
+                    l1.rotation.set(0, 0.5, Math.PI / 2); l1.position.y = 0.06; group.add(l1);
+                    const l2 = l1.clone(); l2.rotation.y = -0.85; group.add(l2);
+                    const m1 = new THREE.MeshStandardMaterial({ color: 0xff6d00, emissive: 0xff5722, emissiveIntensity: isIgnited ? 1.9 : 0.6 });
+                    const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.36, 7), m1); f1.position.y = 0.22; group.add(f1);
+                    const m2 = new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xffab00, emissiveIntensity: isIgnited ? 2.2 : 0.8 });
+                    const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.26, 6), m2); f2.position.set(0.04, 0.2, 0.03); group.add(f2);
+                    const light = new THREE.PointLight(0xff8c2b, isIgnited ? 2.4 : 0.4, 6.5, 1.5); light.position.y = 0.45; group.add(light);
+                    meta.flames.push(f1, f2); meta.glowMats.push(m1, m2); meta.lights.push({ light, base: 2.4 });
+                    break;
+                }
+                case 'lantern': {
+                    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 0.06, 8), MAT.terracottaDark);
+                    base.position.y = 0.03; group.add(base);
+                    const gm = new THREE.MeshStandardMaterial({ color: 0xffe082, emissive: 0xffa726, emissiveIntensity: isIgnited ? 1.7 : 0.15 });
+                    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.22, 8), gm);
+                    body.position.y = 0.17; group.add(body);
+                    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.1, 8), MAT.woodDark);
+                    cap.position.y = 0.32; group.add(cap);
+                    const pl = new THREE.PointLight(0xffb85c, isIgnited ? 1.8 : 0.15, 4.8, 1.5); pl.position.y = 0.22; group.add(pl);
+                    meta.glowMats.push(gm); meta.lights.push({ light: pl, base: 1.8 });
+                    break;
+                }
+                case 'garland': {
+                    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-1.35, 1.9, 0), new THREE.Vector3(0, 1.42, 0), new THREE.Vector3(1.35, 1.9, 0));
+                    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.012, 6, false), MAT.woodDark));
+                    for (const px of [-1.35, 1.35]) {
+                        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.95, 6), MAT.woodDark);
+                        post.position.set(px, 0.975, 0); group.add(post);
+                    }
+                    for (let i = 0; i < 9; i++) {
+                        const pt = curve.getPoint((i + 0.5) / 9);
+                        const bm = new THREE.MeshStandardMaterial({ color: 0xfff3d1, emissive: 0xffc857, emissiveIntensity: isIgnited ? 1.5 : 0.15 });
+                        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), bm);
+                        bulb.position.copy(pt).add(new THREE.Vector3(0, -0.055, 0)); group.add(bulb);
+                        meta.glowMats.push(bm);
+                    }
+                    const pl = new THREE.PointLight(0xffca6b, isIgnited ? 1.8 : 0.1, 5.5, 1.5);
+                    pl.position.set(0, 1.5, 0); group.add(pl);
+                    meta.lights.push({ light: pl, base: 1.8 });
+                    break;
+                }
+                case 'star': {
+                    const sg = new THREE.Group();
+                    sg.position.y = 3.1;
+                    const sm = new THREE.MeshStandardMaterial({ color: 0xffe082, emissive: 0xffb703, emissiveIntensity: isIgnited ? 1.8 : 0.25, roughness: 0.25, metalness: 0.65 });
+                    const o1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), sm); o1.scale.set(1, 1.38, 0.26); sg.add(o1);
+                    const o2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), sm); o2.rotation.z = Math.PI / 2; o2.scale.set(1, 1.38, 0.24); sg.add(o2);
+                    const hm = new THREE.SpriteMaterial({ map: sparkleTex, color: 0xffe082, transparent: true, opacity: isIgnited ? 0.85 : 0.15, blending: THREE.AdditiveBlending });
+                    const halo = new THREE.Sprite(hm); halo.scale.set(1.9, 1.9, 1); sg.add(halo);
+                    const pl = new THREE.PointLight(0xffe082, isIgnited ? 2.0 : 0.2, 7.5); sg.add(pl);
+                    group.add(sg);
+                    meta.glowMats.push(sm); meta.lights.push({ light: pl, base: 2.0 }); meta.halo = halo; meta.spinMesh = sg;
+                    break;
+                }
+                case 'jug': {
+                    group.add(createAmphora(1.0));
+                    break;
+                }
+                case 'oranges': {
+                    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.17, 0.18, 12), MAT.straw);
+                    basket.position.y = 0.09; group.add(basket);
+                    [[0,0.2,0],[-0.09,0.18,0.08],[0.09,0.19,0.06],[0,0.18,-0.09],[0.02,0.28,-0.01]].forEach(([ox,oy,oz]) => {
+                        const o = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), MAT.orange);
+                        o.position.set(ox,oy,oz); group.add(o);
+                    });
+                    break;
+                }
+                case 'geranium': {
+                    const pts = [new THREE.Vector2(0,0), new THREE.Vector2(0.14,0), new THREE.Vector2(0.21,0.24), new THREE.Vector2(0.24,0.28), new THREE.Vector2(0.24,0.32), new THREE.Vector2(0.18,0.32), new THREE.Vector2(0,0.24)];
+                    group.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 14), MAT.terracotta));
+                    [[0,0.36,0,0.16],[-0.1,0.34,0.08,0.12],[0.1,0.35,-0.06,0.12]].forEach(([x,y,z,r]) => {
+                        const l = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), MAT.leafDark);
+                        l.position.set(x,y,z); group.add(l);
+                    });
+                    [[-0.08,0.5,0.06],[0.09,0.49,-0.05],[0,0.54,0.01]].forEach(([x,y,z]) => {
+                        const fl = new THREE.Mesh(new THREE.SphereGeometry(0.062, 8, 8), MAT.geranium);
+                        fl.position.set(x,y,z); group.add(fl);
+                    });
+                    break;
+                }
+                case 'cactus': {
+                    const addPad = (x,y,z,sx,sy,rz) => {
+                        const pad = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), MAT.cactus);
+                        pad.scale.set(sx, sy, 0.36); pad.position.set(x,y,z); pad.rotation.z = rz; group.add(pad);
+                    };
+                    addPad(0,0.24,0,0.9,1.25,0); addPad(-0.22,0.56,0.03,0.72,0.95,0.42); addPad(0.22,0.52,-0.02,0.68,0.88,-0.38);
+                    const f1 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), MAT.cactusFruit);
+                    f1.position.set(-0.31,0.76,0.03); group.add(f1);
+                    const f2 = f1.clone(); f2.position.set(0.29,0.71,-0.02); group.add(f2);
+                    break;
+                }
+            }
+
+            return { group: enableShadows(group), meta };
+        }
+
+        // ==================================================================
+        // 7. PLACEMENT, SELECTION & DIRECT HAND-DRAG / ROTATION
+        // ==================================================================
+        function updateToolButtons() {}
+
+        function selectRecord(rec) {
+            selectedRecord = rec;
+            const bar = document.getElementById('selection-bar');
+            if (rec) {
+                selectionGizmo.visible = true;
+                const isBig = rec.type === 'stable' || rec.type === 'roof' || rec.type === 'garland';
+                selectionGizmo.scale.setScalar(isBig ? 1.55 : 1.0);
+                syncGizmoToRecord(rec);
+                if (bar) {
+                    document.getElementById('selection-name').textContent = rec.name;
+                    bar.classList.remove('hidden');
+                }
+            } else {
+                selectionGizmo.visible = false;
+                if (bar) bar.classList.add('hidden');
+            }
+        }
+
+        function syncGizmoToRecord(rec) {
+            if (!rec) return;
+            selectionGizmo.position.set(rec.group.position.x, rec.group.position.y + 0.02, rec.group.position.z);
+            selectionGizmo.rotation.y = rec.group.rotation.y;
+        }
+
+        function setGhost(type) {
+            const def = ITEMS.find(i => i.id === type);
+            if (!def) return;
+            if (def.unique && placedRecords.some(r => r.type === type)) {
+                showToast(`${def.short} уже стоит на острове`);
+                return;
+            }
+            clearGhost();
+            ghostItemType = type;
+            ghostRotationY = 0;
+            const { group } = createModel(type);
+            group.traverse(c => {
+                if (c.isMesh) {
+                    c.castShadow = false; c.receiveShadow = false;
+                    c.material = c.material.clone();
+                    c.material.transparent = true;
+                    c.material.opacity = 0.52;
+                } else if (c.isLight) {
+                    c.visible = false;
+                }
+            });
+            ghostGroup = group;
+            ghostGroup.rotation.y = ghostRotationY;
+            ghostGroup.visible = false;
+            turntable.add(ghostGroup);
+            updateModeBanner(`Ставим: ${def.short}`);
+            renderItemsTray();
+        }
+
+        function clearGhost() {
+            if (ghostGroup) turntable.remove(ghostGroup);
+            ghostGroup = null;
+            ghostItemType = null;
+            if (!movingRecord) hideModeBanner();
+            renderItemsTray();
+        }
+
+        function updateModeBanner(text) {
+            document.getElementById('mode-text').textContent = text;
+            document.getElementById('mode-banner').classList.remove('hidden');
+        }
+
+        function hideModeBanner() {
+            document.getElementById('mode-banner').classList.add('hidden');
+        }
+
+        function placeItemAt(type, localPt) {
+            const def = ITEMS.find(i => i.id === type);
+            if (!def) return;
+            if (def.unique && placedRecords.some(r => r.type === type)) {
+                showToast(`${def.short} уже стоит на острове`);
+                clearGhost();
+                return;
+            }
+            const { group, meta } = createModel(type);
+            const r = Math.hypot(localPt.x, localPt.z);
+            const maxR = 4.45;
+            const x = r > maxR ? (localPt.x / r) * maxR : localPt.x;
+            const z = r > maxR ? (localPt.z / r) * maxR : localPt.z;
+            const mangerRec = placedRecords.find(r => r.type === 'manger');
+            if (type === 'roof') {
+                const stableRec = placedRecords.find(r => r.type === 'stable');
+                if (stableRec) {
+                    group.position.copy(stableRec.group.position);
+                    group.rotation.y = stableRec.group.rotation.y;
+                } else {
+                    group.position.set(x, getGroundHeight(x, z) + 0.08, z);
+                    group.rotation.y = ghostRotationY;
+                }
+            } else if ((type === 'straw' || type === 'baby') && mangerRec && Math.hypot(x - mangerRec.group.position.x, z - mangerRec.group.position.z) < 0.9) {
+                group.position.set(
+                    mangerRec.group.position.x,
+                    mangerRec.group.position.y + (type === 'straw' ? 0.34 : 0.39),
+                    mangerRec.group.position.z
+                );
+                group.rotation.y = mangerRec.group.rotation.y;
+            } else {
+                group.position.set(x, getGroundHeight(x, z) + 0.08, z);
+                group.rotation.y = ghostRotationY;
+            }
+            group.scale.set(0.01, 0.01, 0.01);
+
+            const rec = { id: nextId++, type, name: def.short, group, meta, bounceT: 0.01 };
+            group.traverse(c => { if (c.isMesh) c.userData.record = rec; });
+            turntable.add(group);
+            placedRecords.push(rec);
+            document.getElementById('count-badge').textContent = `Деталей: ${placedRecords.length}`;
+            showToast(`Поставлено: ${def.short}`);
+
+            if (def.unique) {
+                clearGhost();
+                // Automatically select the newly placed item so user can immediately drag or spin its handle!
+                selectRecord(rec);
+            } else {
+                renderItemsTray();
+            }
+        }
+
+        function getIslandHitLocal(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointerNDC, camera);
+            const hits = raycaster.intersectObject(groundMesh, false);
+            if (hits.length === 0) return null;
+            return turntable.worldToLocal(hits[0].point.clone());
+        }
+
+        function getPlaneHitLocal(clientX, clientY, yLevel = 0) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointerNDC, camera);
+            dragPlane.constant = -yLevel;
+            if (raycaster.ray.intersectPlane(dragPlane, planeHit)) {
+                return turntable.worldToLocal(planeHit.clone());
+            }
+            return null;
+        }
+
+        function onPointerDown(e) {
+            downPos = { x: e.clientX, y: e.clientY };
+
+            // Only start direct drag/rotate when NOT in placement or explicit move mode
+            if (ghostItemType || movingRecord) return;
+
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointerNDC, camera);
+
+            // 1. Check if grabbing the golden 3D rotation handle (always rotates!)
+            if (selectionGizmo.visible && selectedRecord) {
+                const handleHits = raycaster.intersectObject(rotHandleMesh, true);
+                if (handleHits.length > 0) {
+                    const pt = getPlaneHitLocal(e.clientX, e.clientY, selectedRecord.group.position.y);
+                    if (pt) {
+                        dragMode = 'rotate';
+                        dragRecord = selectedRecord;
+                        dragStartAngle = Math.atan2(pt.x - dragRecord.group.position.x, pt.z - dragRecord.group.position.z);
+                        dragObjStartRotY = dragRecord.group.rotation.y;
+                        controls.enabled = false;
+                        return;
+                    }
+                }
+            }
+
+            // 2. Check if grabbing the currently selected object itself
+            if (selectedRecord) {
+                const selMeshes = [];
+                selectedRecord.group.traverse(c => { if (c.isMesh) selMeshes.push(c); });
+                const selHits = raycaster.intersectObjects(selMeshes, false);
+                if (selHits.length > 0) {
+                    const pt = getPlaneHitLocal(e.clientX, e.clientY, selectedRecord.group.position.y);
+                    if (pt) {
+                        dragRecord = selectedRecord;
+                        dragMode = 'move';
+                        dragOffset.set(dragRecord.group.position.x - pt.x, 0, dragRecord.group.position.z - pt.z);
+                        controls.enabled = false;
+                        return;
+                    }
+                }
+            }
+        }
+
+        function onPointerMove(e) {
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+
+            // Smooth, relative 360° hand rotation on an infinite plane (never jumps or loses grip!)
+            if (dragMode === 'rotate' && dragRecord) {
+                const pt = getPlaneHitLocal(cx, cy, dragRecord.group.position.y);
+                if (pt) {
+                    const curAngle = Math.atan2(pt.x - dragRecord.group.position.x, pt.z - dragRecord.group.position.z);
+                    dragRecord.group.rotation.y = dragObjStartRotY + (curAngle - dragStartAngle);
+                    if (dragRecord.type === 'stable') {
+                        const roofRec = placedRecords.find(r => r.type === 'roof');
+                        if (roofRec) roofRec.group.rotation.y = dragRecord.group.rotation.y;
+                    }
+                    syncGizmoToRecord(dragRecord);
+                }
+                return;
+            }
+
+            // Direct hand dragging across the island
+            if (dragMode === 'move' && dragRecord) {
+                const pt = getIslandHitLocal(cx, cy);
+                if (pt) {
+                    let nx = pt.x + dragOffset.x;
+                    let nz = pt.z + dragOffset.z;
+                    const r = Math.hypot(nx, nz);
+                    if (r > 4.45) { nx = (nx / r) * 4.45; nz = (nz / r) * 4.45; }
+                    dragRecord.group.position.set(nx, getGroundHeight(nx, nz) + 0.08, nz);
+                    if (dragRecord.type === 'stable') {
+                        const roofRec = placedRecords.find(r => r.type === 'roof');
+                        if (roofRec) roofRec.group.position.copy(dragRecord.group.position);
+                    } else if (dragRecord.type === 'roof') {
+                        const stableRec = placedRecords.find(r => r.type === 'stable');
+                        if (stableRec && Math.hypot(nx - stableRec.group.position.x, nz - stableRec.group.position.z) < 1.2) {
+                            dragRecord.group.position.copy(stableRec.group.position);
+                            dragRecord.group.rotation.y = stableRec.group.rotation.y;
+                        }
+                    } else if (dragRecord.type === 'manger') {
+                        placedRecords.forEach(r => {
+                            if (r.type === 'straw' || r.type === 'baby') {
+                                if (Math.hypot(r.group.position.x - nx, r.group.position.z - nz) < 0.7) {
+                                    r.group.position.set(nx, dragRecord.group.position.y + (r.type === 'straw' ? 0.34 : 0.39), nz);
+                                    r.group.rotation.y = dragRecord.group.rotation.y;
+                                }
+                            }
+                        });
+                    } else if (dragRecord.type === 'straw' || dragRecord.type === 'baby') {
+                        const mangerRec = placedRecords.find(r => r.type === 'manger');
+                        if (mangerRec && Math.hypot(nx - mangerRec.group.position.x, nz - mangerRec.group.position.z) < 0.85) {
+                            dragRecord.group.position.set(
+                                mangerRec.group.position.x,
+                                mangerRec.group.position.y + (dragRecord.type === 'straw' ? 0.34 : 0.39),
+                                mangerRec.group.position.z
+                            );
+                            dragRecord.group.rotation.y = mangerRec.group.rotation.y;
+                        }
+                    }
+                    syncGizmoToRecord(dragRecord);
+                }
+                return;
+            }
+
+            if (!ghostGroup && !movingRecord) return;
+            const localPt = getIslandHitLocal(cx, cy);
+            if (!localPt) return;
+            const r = Math.hypot(localPt.x, localPt.z);
+            const x = r > 4.45 ? (localPt.x / r) * 4.45 : localPt.x;
+            const z = r > 4.45 ? (localPt.z / r) * 4.45 : localPt.z;
+            const y = getGroundHeight(x, z) + 0.08;
+            if (ghostGroup) {
+                ghostGroup.visible = true;
+                const mangerRec = placedRecords.find(r => r.type === 'manger');
+                if ((ghostItemType === 'straw' || ghostItemType === 'baby') && mangerRec && Math.hypot(x - mangerRec.group.position.x, z - mangerRec.group.position.z) < 0.9) {
+                    ghostGroup.position.set(
+                        mangerRec.group.position.x,
+                        mangerRec.group.position.y + (ghostItemType === 'straw' ? 0.34 : 0.39),
+                        mangerRec.group.position.z
+                    );
+                    ghostGroup.rotation.y = mangerRec.group.rotation.y;
+                } else {
+                    ghostGroup.position.set(x, y, z);
+                    ghostGroup.rotation.y = ghostRotationY;
+                }
+            } else if (movingRecord) {
+                movingRecord.group.position.set(x, y, z);
+                syncGizmoToRecord(movingRecord);
+            }
+        }
+
+        function onPointerUp(e) {
+            // End direct drag/rotate
+            if (dragMode) {
+                dragMode = null;
+                dragRecord = null;
+                controls.enabled = true;
+                return;
+            }
+
+            if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return; // ignore orbit drags
+
+            if (movingRecord) {
+                const pt = getIslandHitLocal(e.clientX, e.clientY);
+                if (pt) {
+                    const r = Math.hypot(pt.x, pt.z);
+                    const x = r > 4.45 ? (pt.x / r) * 4.45 : pt.x;
+                    const z = r > 4.45 ? (pt.z / r) * 4.45 : pt.z;
+                    movingRecord.group.position.set(x, getGroundHeight(x, z) + 0.08, z);
+                    movingRecord.bounceT = 0.01;
+                }
+                const rec = movingRecord;
+                movingRecord = null;
+                hideModeBanner();
+                selectRecord(rec);
+                return;
+            }
+
+            if (ghostItemType) {
+                const pt = getIslandHitLocal(e.clientX, e.clientY);
+                if (pt) placeItemAt(ghostItemType, pt);
+                return;
+            }
+
+            // Otherwise check if user clicked an already-placed object to select it
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointerNDC, camera);
+            const meshes = [];
+            placedRecords.forEach(rec => rec.group.traverse(c => { if (c.isMesh) meshes.push(c); }));
+            const hits = raycaster.intersectObjects(meshes, false);
+            if (hits.length > 0 && hits[0].object.userData.record) {
+                selectRecord(hits[0].object.userData.record);
+            } else {
+                selectRecord(null);
+            }
+        }
+
+        // ==================================================================
+        // 8. UI RENDERING & ACTIONS
+        // ==================================================================
+        function renderCategories() {
+            const box = document.getElementById('category-tabs');
+            box.innerHTML = '';
+            CATEGORIES.forEach(cat => {
+                const btn = document.createElement('button');
+                const active = cat.id === currentCategory;
+                btn.className = `px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition cursor-pointer ${
+                    active ? 'bg-amber-400 text-stone-950 shadow-md font-semibold' : 'bg-white/10 hover:bg-white/20 text-amber-50'
+                }`;
+                btn.innerHTML = `<span>${cat.icon}</span><span>${cat.label}</span>`;
+                btn.addEventListener('click', () => {
+                    currentCategory = cat.id;
+                    renderCategories();
+                    renderItemsTray();
+                });
+                box.appendChild(btn);
+            });
+        }
+
+        function renderItemsTray() {
+            const tray = document.getElementById('items-tray');
+            tray.innerHTML = '';
+            ITEMS.filter(i => i.cat === currentCategory).forEach(item => {
+                const isPlacedUnique = item.unique && placedRecords.some(r => r.type === item.id);
+                const btn = document.createElement('button');
+                const isAct = ghostItemType === item.id;
+                btn.disabled = isPlacedUnique;
+                btn.className = `item-card relative flex-shrink-0 w-[76px] sm:w-[86px] rounded-xl bg-white/10 hover:bg-amber-500/20 border border-white/15 px-1.5 py-2 flex flex-col items-center gap-1 cursor-pointer ${isAct ? 'active' : ''}`;
+                btn.title = isPlacedUnique ? `${item.name} (уже на острове)` : item.name;
+                btn.innerHTML = `
+                    ${isPlacedUnique ? '<span class="absolute top-1 right-1 w-4 h-4 rounded-full bg-emerald-500/90 text-[10px] font-bold text-stone-950 flex items-center justify-center">✓</span>' : ''}
+                    <span class="text-2xl leading-none">${item.emoji}</span>
+                    <span class="text-[11px] font-medium truncate w-full text-center">${item.short}</span>
+                `;
+                btn.addEventListener('click', () => {
+                    if (isPlacedUnique) return;
+                    selectRecord(null);
+                    movingRecord = null;
+                    if (ghostItemType === item.id) clearGhost();
+                    else setGhost(item.id);
+                });
+                tray.appendChild(btn);
+            });
+        }
+
+        let toastTimer = null;
+        function showToast(txt) {
+            const el = document.getElementById('toast');
+            document.getElementById('toast-text').textContent = txt;
+            el.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.style.opacity = '0', 1700);
+        }
+
+        function toggleIgnite() {
+            clearGhost();
+            selectRecord(null);
+            isIgnited = !isIgnited;
+            isAutoRotating = isIgnited;
+            if (isIgnited) {
+                camera.position.set(6.8, 7.4, 15.2);
+                controls.target.set(0, 1.1, 0);
+                controls.update();
+            }
+            document.getElementById('ignite-label').textContent = isIgnited ? 'Погасить' : 'Зажечь вертеп';
+            document.getElementById('ignite-icon').textContent = isIgnited ? '🌙' : '✨';
+            document.getElementById('btn-spin').classList.toggle('hidden', !isIgnited);
+            document.getElementById('status-text').textContent = isIgnited ? 'С Рождеством! Вертеп сияет ✨' : 'Тяните за фигурку — двигать, за жёлтый шар — крутить';
+            document.getElementById('status-dot').className = isIgnited
+                ? 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,1)]'
+                : 'w-2 h-2 rounded-full bg-amber-300/80';
+            showToast(isIgnited ? 'Огонёчки зажглись!' : 'Огонёчки приглушены');
+        }
+
+        function bindEvents() {
+            const dom = renderer.domElement;
+            dom.addEventListener('pointerdown', onPointerDown);
+            dom.addEventListener('pointermove', onPointerMove);
+            dom.addEventListener('pointerup', onPointerUp);
+            dom.addEventListener('pointercancel', onPointerUp);
+
+            document.getElementById('btn-cancel-mode').addEventListener('click', () => {
+                clearGhost();
+                movingRecord = null;
+                hideModeBanner();
+            });
+            document.getElementById('btn-ghost-rot-left').addEventListener('click', () => {
+                if (ghostGroup) {
+                    ghostRotationY += Math.PI / 8;
+                    ghostGroup.rotation.y = ghostRotationY;
+                } else if (movingRecord) {
+                    movingRecord.group.rotation.y += Math.PI / 8;
+                    syncGizmoToRecord(movingRecord);
+                }
+            });
+            document.getElementById('btn-ghost-rot-right').addEventListener('click', () => {
+                if (ghostGroup) {
+                    ghostRotationY -= Math.PI / 8;
+                    ghostGroup.rotation.y = ghostRotationY;
+                } else if (movingRecord) {
+                    movingRecord.group.rotation.y -= Math.PI / 8;
+                    syncGizmoToRecord(movingRecord);
+                }
+            });
+
+            document.getElementById('btn-ignite').addEventListener('click', toggleIgnite);
+            document.getElementById('btn-spin').addEventListener('click', () => {
+                isAutoRotating = !isAutoRotating;
+                document.getElementById('spin-icon').textContent = isAutoRotating ? '⏸' : '▶';
+            });
+            const introModal = document.getElementById('intro-modal');
+            document.getElementById('btn-start-belen').addEventListener('click', () => {
+                introModal.classList.add('hidden');
+            });
+            document.getElementById('btn-info').addEventListener('click', () => {
+                introModal.classList.remove('hidden');
+            });
+
+            function deleteSelectedRecord() {
+                if (!selectedRecord) return;
+                const rec = selectedRecord;
+                const idx = placedRecords.indexOf(rec);
+                if (idx !== -1) placedRecords.splice(idx, 1);
+                turntable.remove(rec.group);
+                selectRecord(null);
+                document.getElementById('count-badge').textContent = `Деталей: ${placedRecords.length}`;
+                renderItemsTray();
+                showToast(`Удалено: ${rec.name}`);
+            }
+
+            document.getElementById('btn-delete-selected').addEventListener('click', deleteSelectedRecord);
+            document.getElementById('btn-deselect').addEventListener('click', () => selectRecord(null));
+            window.addEventListener('keydown', (e) => {
+                if ((e.key === 'Delete' || e.key === 'Backspace') && selectedRecord) {
+                    deleteSelectedRecord();
+                }
+            });
+
+            document.getElementById('btn-clear').addEventListener('click', () => {
+                placedRecords.forEach(r => turntable.remove(r.group));
+                placedRecords.length = 0;
+                selectRecord(null);
+                clearGhost();
+                document.getElementById('count-badge').textContent = 'Деталей: 0';
+                showToast('Остров очищен');
+            });
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        // ==================================================================
+        // 9. ANIMATION LOOP
+        // ==================================================================
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+            const t = clock.elapsedTime;
+
+            controls.update();
+            if (isAutoRotating) turntable.rotation.y += dt * 0.16;
+
+            // Smooth finale light ramp
+            const target = isIgnited ? 1 : 0;
+            igniteProgress += (target - igniteProgress) * Math.min(1, dt * 2.2);
+
+            placedRecords.forEach((rec, idx) => {
+                if (rec.bounceT > 0) {
+                    rec.bounceT += dt * 3.4;
+                    if (rec.bounceT >= 1) { rec.bounceT = 0; rec.group.scale.set(1, 1, 1); }
+                    else { const s = Math.max(0.01, easeOutBack(rec.bounceT)); rec.group.scale.set(s, s, s); }
+                }
+                const flicker = Math.sin(t * 7.5 + idx) * 0.18 + Math.cos(t * 13 + idx) * 0.08;
+                rec.meta.lights.forEach(l => l.light.intensity = igniteProgress * (l.base + flicker) + (1 - igniteProgress) * 0.12);
+                rec.meta.glowMats.forEach(m => m.emissiveIntensity = igniteProgress * 1.7 + (1 - igniteProgress) * 0.18);
+                rec.meta.flames.forEach((f, i) => {
+                    f.scale.y = 0.88 + Math.sin(t * 9.5 + i * 2) * 0.18;
+                    f.rotation.z = Math.sin(t * 6 + i) * 0.09;
+                });
+                if (rec.meta.halo) rec.meta.halo.material.opacity = igniteProgress * (0.85 + Math.sin(t * 2.4) * 0.12) + (1 - igniteProgress) * 0.15;
+                if (rec.meta.spinMesh) {
+                    rec.meta.spinMesh.rotation.y = Math.sin(t * 0.7 + idx) * 0.35;
+                    rec.meta.spinMesh.position.y = 3.1 + Math.sin(t * 1.5 + idx) * 0.05;
+                }
+            });
+
+            if (fireflySystem) {
+                fireflySystem.material.opacity = igniteProgress * 0.92;
+                if (igniteProgress > 0.02) {
+                    const attr = fireflySystem.geometry.attributes.position;
+                    for (let i = 0; i < attr.count; i++) {
+                        const v = fireflyVelocities[i];
+                        let y = attr.getY(i) + v.speedY * dt;
+                        let x = attr.getX(i) + Math.sin(t * 0.9 + v.phase) * v.drift * dt;
+                        if (y > 4.2) y = 0.2;
+                        attr.setXYZ(i, x, y, attr.getZ(i));
+                    }
+                    attr.needsUpdate = true;
+                }
+            }
+
+            if (selectionGizmo.visible && selectedRecord) {
+                syncGizmoToRecord(selectedRecord);
+                const pulse = 1 + Math.sin(t * 4) * 0.04;
+                selectionRing.scale.set(pulse, pulse, 1);
+            }
+
+            if (starField) starField.rotation.y = t * 0.01;
+            renderer.render(scene, camera);
+        }
+
+        try {
+            init();
+        } catch (err) {
+            console.error(err);
+            document.getElementById('error-overlay').style.display = 'flex';
+            document.getElementById('error-message').textContent = 'Ошибка запуска 3D: ' + (err.message || err);
+        }
+    </script>
+</body>
+</html>
